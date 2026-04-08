@@ -12,12 +12,18 @@ ctk.set_default_color_theme("blue")  # Themes: "blue" (standard), "green", "dark
 class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def __init__(self):
         super().__init__()
+        
+        # Robust TkinterDnD Initialization
         self.TkinterDnD_Loaded = False
         try:
-            self.tk.call('package', 'require', 'tkdnd')
+            # The _require method is the standard way to initialize 
+            # the extension on an existing window in this version.
+            self.TkdndVersion = TkinterDnD._require(self)
             self.TkinterDnD_Loaded = True
-        except Exception:
-            pass
+            print(f"DEBUG: TkinterDnD loaded successfully (Version: {self.TkdndVersion})")
+        except Exception as e:
+            print(f"DEBUG: Failed to load TkinterDnD: {e}")
+            self.TkinterDnD_Loaded = False
 
         self.title("CSV & XLSX Merger Pro")
         self.geometry(f"{1100}x700")
@@ -66,8 +72,24 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         
         # Registration for Drag and Drop
         if self.TkinterDnD_Loaded:
+            # Register the main label
             self.drop_label.drop_target_register(DND_FILES)
             self.drop_label.dnd_bind('<<Drop>>', self.on_drop)
+            self.drop_label.dnd_bind('<<DragEnter>>', self.on_drag_enter)
+            self.drop_label.dnd_bind('<<DragLeave>>', self.on_drag_leave)
+            
+            # ALSO register the internal canvas of the CTkLabel 
+            # (Sometimes CustomTkinter hides the event from the parent)
+            try:
+                self.drop_label._canvas.drop_target_register(DND_FILES)
+                self.drop_label._canvas.dnd_bind('<<Drop>>', self.on_drop)
+                self.drop_label._canvas.dnd_bind('<<DragEnter>>', self.on_drag_enter)
+                self.drop_label._canvas.dnd_bind('<<DragLeave>>', self.on_drag_leave)
+                print("DEBUG: Drop zone internal registration successful.")
+            except AttributeError:
+                print("DEBUG: Warning - Could not register internal canvas.")
+        else:
+            print("DEBUG: Drop zone registration skipped - TkinterDnD not loaded.")
 
         # File List Scrollable Frame
         self.scrollable_frame = ctk.CTkScrollableFrame(self.main_frame, label_text="Selected Files")
@@ -83,7 +105,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.btn_add = ctk.CTkButton(self.footer_frame, text="Add Files Manually", command=self.add_files_event)
         self.btn_add.grid(row=0, column=1, padx=10, pady=10)
 
-        self.btn_clear = ctk.CTkButton(self.footer_frame, text="Clear List", fg_color="transparent", border_width=2, command=self.clear_list_event)
+        self.btn_clear = ctk.CTkButton(self.footer_frame, text="Clear List", fg_color="#A33333", hover_color="#802828", text_color="white", command=self.clear_list_event)
         self.btn_clear.grid(row=0, column=2, padx=10, pady=10)
 
         self.btn_merge = ctk.CTkButton(self.footer_frame, text="Merge & Save", fg_color="#1f538d", hover_color="#14375e", command=self.merge_event)
@@ -99,17 +121,31 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.textbox.see("end")
 
     def on_drop(self, event):
-        files = self.parse_drop_files(event.data)
-        self.process_added_files(files)
+        print(f"DEBUG: Drop event detected! Data: {event.data}")
+        self.drop_label.configure(fg_color=("gray85", "gray25"))  # Reset color
+        if event.data:
+            files = self.parse_drop_files(event.data)
+            self.process_added_files(files)
+
+    def on_drag_enter(self, event):
+        print("DEBUG: Drag Enter detected.")
+        self.drop_label.configure(fg_color=("gray75", "gray35"))  # Highlight color
+        return event.action
+
+    def on_drag_leave(self, event):
+        print("DEBUG: Drag Leave detected.")
+        self.drop_label.configure(fg_color=("gray85", "gray25"))  # Reset color
+        return event.action
 
     def parse_drop_files(self, data):
-        # TkinterDnD returns paths in a specific format
-        import re
-        if data.startswith('{'):
-            files = re.findall(r'\{(.*?)\}', data)
-        else:
-            files = data.split()
-        return files
+        # Using Tcl's splitlist is the most robust way to handle 
+        # Windows paths with spaces and braces
+        try:
+            return self.tk.splitlist(data)
+        except Exception as e:
+            self.log(f"Parsing error: {e}")
+            # Fallback to simple split if splitlist fails
+            return data.split()
 
     def process_added_files(self, paths):
         for path in paths:
