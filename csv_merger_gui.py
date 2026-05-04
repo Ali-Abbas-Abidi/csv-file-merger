@@ -6,8 +6,15 @@ from tkinter import messagebox, filedialog
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
 # Set appearance and color theme
-ctk.set_appearance_mode("System")  # Modes: "System" (standard), "Dark", "Light"
-ctk.set_default_color_theme("blue")  # Themes: "blue" (standard), "green", "dark-blue"
+ctk.set_appearance_mode("Dark")  # Professional looking default
+ctk.set_default_color_theme("blue")
+
+# Constants for design
+COLOR_OBSIDIAN = ("#f2f2f2", "#1a1a1a")
+COLOR_SAPPHIRE = "#1f538d"
+COLOR_SAPPHIRE_HOVER = "#2d72c4"
+COLOR_RED = "#A33333"
+COLOR_RED_HOVER = "#802828"
 
 class App(ctk.CTk, TkinterDnD.DnDWrapper):
     def __init__(self):
@@ -16,17 +23,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         # Robust TkinterDnD Initialization
         self.TkinterDnD_Loaded = False
         try:
-            # The _require method is the standard way to initialize 
-            # the extension on an existing window in this version.
-            self.TkdndVersion = TkinterDnD._require(self)
+            import tkinterdnd2
+            self.TkdndVersion = tkinterdnd2.TkinterDnD._require(self)
             self.TkinterDnD_Loaded = True
-            print(f"DEBUG: TkinterDnD loaded successfully (Version: {self.TkdndVersion})")
-        except Exception as e:
-            print(f"DEBUG: Failed to load TkinterDnD: {e}")
+        except Exception:
             self.TkinterDnD_Loaded = False
 
         self.title("CSV & XLSX Merger Pro")
-        self.geometry(f"{1100}x700")
+        self.geometry(f"{1100}x750")
+
+        # Animation state
+        self.pulse_count = 0
+        self.is_dragging = False
 
         # Data State
         self.files_list = []
@@ -60,15 +68,18 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.dup_file_switch.grid(row=2, column=0, padx=20, pady=10, sticky="w")
 
         # --- Main Layout ---
-        self.main_frame = ctk.CTkFrame(self, corner_radius=10)
+        self.main_frame = ctk.CTkFrame(self, corner_radius=15, fg_color="transparent")
         self.main_frame.grid(row=0, column=1, padx=(20, 20), pady=(20, 20), sticky="nsew")
         self.main_frame.grid_columnconfigure(0, weight=1)
-        self.main_frame.grid_rowconfigure(1, weight=1)
+        self.main_frame.grid_rowconfigure(2, weight=1)
 
         # Drop Zone
         self.drop_label = ctk.CTkLabel(self.main_frame, text="Drag & Drop CSV / XLSX Files Here", 
-                                       height=150, fg_color=("gray85", "gray25"), corner_radius=10)
-        self.drop_label.grid(row=0, column=0, padx=20, pady=20, sticky="nsew")
+                                       height=180, fg_color=("gray85", "gray18"), 
+                                       text_color=("gray30", "gray70"),
+                                       font=ctk.CTkFont(size=16, weight="bold"),
+                                       corner_radius=12)
+        self.drop_label.grid(row=0, column=0, padx=20, pady=(0, 20), sticky="nsew")
         
         # Registration for Drag and Drop
         if self.TkinterDnD_Loaded:
@@ -98,18 +109,30 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.file_entry_widgets = []
 
         # --- Footer Actions ---
-        self.footer_frame = ctk.CTkFrame(self, height=60)
+        self.footer_frame = ctk.CTkFrame(self, height=100, corner_radius=15)
         self.footer_frame.grid(row=1, column=1, padx=20, pady=(0, 20), sticky="ew")
         self.footer_frame.grid_columnconfigure(0, weight=1)
 
-        self.btn_add = ctk.CTkButton(self.footer_frame, text="Add Files Manually", command=self.add_files_event)
-        self.btn_add.grid(row=0, column=1, padx=10, pady=10)
+        # Progress bar
+        self.progress_bar = ctk.CTkProgressBar(self.footer_frame, height=8, corner_radius=4)
+        self.progress_bar.grid(row=0, column=0, columnspan=10, padx=20, pady=(15, 5), sticky="ew")
+        self.progress_bar.set(0)
 
-        self.btn_clear = ctk.CTkButton(self.footer_frame, text="Clear List", fg_color="#A33333", hover_color="#802828", text_color="white", command=self.clear_list_event)
-        self.btn_clear.grid(row=0, column=2, padx=10, pady=10)
+        self.btn_add = ctk.CTkButton(self.footer_frame, text="+ Add Files", height=38, font=ctk.CTkFont(weight="bold"), 
+                                     command=self.add_files_event)
+        self.btn_add.grid(row=1, column=1, padx=5, pady=(5, 15))
 
-        self.btn_merge = ctk.CTkButton(self.footer_frame, text="Merge & Save", fg_color="#1f538d", hover_color="#14375e", command=self.merge_event)
-        self.btn_merge.grid(row=0, column=3, padx=10, pady=10)
+        self.btn_add_folder = ctk.CTkButton(self.footer_frame, text="📂 Add Folder", height=38, font=ctk.CTkFont(weight="bold"),
+                                            command=self.add_folder_event)
+        self.btn_add_folder.grid(row=1, column=2, padx=5, pady=(5, 15))
+
+        self.btn_clear = ctk.CTkButton(self.footer_frame, text="Clear List", height=38, font=ctk.CTkFont(weight="bold"),
+                                       fg_color=COLOR_RED, hover_color=COLOR_RED_HOVER, text_color="white", command=self.clear_list_event)
+        self.btn_clear.grid(row=1, column=3, padx=5, pady=(5, 15))
+
+        self.btn_merge = ctk.CTkButton(self.footer_frame, text="Merge & Export", height=38, font=ctk.CTkFont(weight="bold"),
+                                       fg_color=COLOR_SAPPHIRE, hover_color=COLOR_SAPPHIRE_HOVER, command=self.merge_event)
+        self.btn_merge.grid(row=1, column=4, padx=5, pady=(5, 15))
 
         # --- Log Console ---
         self.textbox = ctk.CTkTextbox(self, height=150)
@@ -121,20 +144,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.textbox.see("end")
 
     def on_drop(self, event):
-        print(f"DEBUG: Drop event detected! Data: {event.data}")
-        self.drop_label.configure(fg_color=("gray85", "gray25"))  # Reset color
+        self.is_dragging = False
+        self.drop_label.configure(fg_color=("gray85", "gray18"), text_color=("gray30", "gray70"))
         if event.data:
             files = self.parse_drop_files(event.data)
             self.process_added_files(files)
 
     def on_drag_enter(self, event):
-        print("DEBUG: Drag Enter detected.")
-        self.drop_label.configure(fg_color=("gray75", "gray35"))  # Highlight color
+        # Clean sapphire hover effect
+        self.drop_label.configure(fg_color=("#dfe9f5", "#243a55"), text_color=COLOR_SAPPHIRE)
         return event.action
 
     def on_drag_leave(self, event):
-        print("DEBUG: Drag Leave detected.")
-        self.drop_label.configure(fg_color=("gray85", "gray25"))  # Reset color
+        self.drop_label.configure(fg_color=("gray85", "gray18"), text_color=("gray30", "gray70"))
         return event.action
 
     def parse_drop_files(self, data):
@@ -149,7 +171,16 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def process_added_files(self, paths):
         for path in paths:
-            if path.lower().endswith(('.csv', '.xlsx', '.xls')):
+            if os.path.isdir(path):
+                self.log(f"Scanning folder: {os.path.basename(path)}...")
+                added_count = 0
+                for root, dirs, files in os.walk(path):
+                    for file in files:
+                        if file.lower().endswith(('.csv', '.xlsx', '.xls')):
+                            self.add_file_to_state(os.path.join(root, file))
+                            added_count += 1
+                self.log(f"Found {added_count} files in folder.")
+            elif path.lower().endswith(('.csv', '.xlsx', '.xls')):
                 self.add_file_to_state(path)
             else:
                 self.log(f"Skipped non-supported file: {os.path.basename(path)}")
@@ -188,23 +219,32 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.file_entry_widgets = []
 
         for i, file_obj in enumerate(self.files_list):
-            name = os.path.basename(file_obj['path'])
+            path = file_obj['path']
+            name = os.path.basename(path)
+            ext = path.lower().split('.')[-1]
+            icon = "📊" if ext in ['xlsx', 'xls'] else "📄"
+            display_name = f"{i+1}. {icon} {name}"
             status = file_obj['status']
             
-            row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color="transparent")
-            row_frame.grid(row=i, column=0, padx=5, pady=2, sticky="ew")
+            row_frame = ctk.CTkFrame(self.scrollable_frame, fg_color=("gray92", "gray22"), corner_radius=8)
+            row_frame.grid(row=i, column=0, padx=8, pady=4, sticky="ew")
             row_frame.grid_columnconfigure(0, weight=1)
 
-            lbl_name = ctk.CTkLabel(row_frame, text=name, anchor="w")
-            lbl_name.grid(row=0, column=0, padx=10, sticky="w")
+            lbl_name = ctk.CTkLabel(row_frame, text=display_name, anchor="w", font=ctk.CTkFont(size=13))
+            lbl_name.grid(row=0, column=0, padx=15, pady=8, sticky="w")
 
-            lbl_status = ctk.CTkLabel(row_frame, text=status, font=ctk.CTkFont(size=10), 
-                                      text_color="orange" if "Duplicate" in status else "green")
-            lbl_status.grid(row=0, column=1, padx=10)
+            lbl_status = ctk.CTkLabel(row_frame, text=status, font=ctk.CTkFont(size=11), 
+                                      text_color="orange" if "Duplicate" in status else "#4BB543")
+            lbl_status.grid(row=0, column=1, padx=15)
 
-            btn_del = ctk.CTkButton(row_frame, text="✖", width=30, height=24, fg_color="gray30", 
-                                    hover_color="red", command=lambda p=file_obj['path']: self.remove_file(p))
-            btn_del.grid(row=0, column=2, padx=5)
+            btn_del = ctk.CTkButton(row_frame, text="✖", width=30, height=28, fg_color="transparent", 
+                                    text_color=("gray40", "gray70"), hover_color=COLOR_RED, 
+                                    command=lambda p=path: self.remove_file(p))
+            btn_del.grid(row=0, column=2, padx=10)
+            
+            # Hover effects for row
+            row_frame.bind("<Enter>", lambda e, f=row_frame: f.configure(fg_color=("gray88", "gray28")))
+            row_frame.bind("<Leave>", lambda e, f=row_frame: f.configure(fg_color=("gray92", "gray22")))
             
             self.file_entry_widgets.append(row_frame)
 
@@ -223,6 +263,11 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         paths = filedialog.askopenfilenames(filetypes=[("Data files", "*.csv *.xlsx *.xls")])
         if paths:
             self.process_added_files(paths)
+
+    def add_folder_event(self):
+        folder = filedialog.askdirectory()
+        if folder:
+            self.process_added_files([folder])
 
     def clear_list_event(self):
         self.files_list = []
@@ -247,17 +292,19 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
             return
 
         self.log(f"Starting merge into: {os.path.basename(save_path)}...")
+        self.progress_bar.set(0.1)
+        self.update_idletasks()
         
         try:
             combined_data = []
-            for file_obj in self.files_list:
+            total_files = len(self.files_list)
+            for i, file_obj in enumerate(self.files_list):
                 path = file_obj['path']
                 ext = path.lower().split('.')[-1]
                 
-                self.log(f"Processing {os.path.basename(path)}...")
+                self.log(f"Processing ({i+1}/{total_files}): {os.path.basename(path)}...")
                 
                 if ext == 'csv':
-                    # Try different encodings
                     df = None
                     for enc in ['utf-8', 'latin1', 'cp1252', 'utf-8-sig']:
                         try:
@@ -272,6 +319,10 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
                 df['Source_File'] = os.path.basename(path)
                 combined_data.append(df)
+                
+                # Update progress
+                self.progress_bar.set(0.1 + (0.7 * (i + 1) / total_files))
+                self.update_idletasks()
 
             final_df = pd.concat(combined_data, ignore_index=True, sort=False)
 
@@ -281,15 +332,23 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
                 removed = orig_len - len(final_df)
                 self.log(f"Removed {removed} duplicate rows.")
 
+            self.progress_bar.set(0.9)
+            self.update_idletasks()
+
             if save_path.lower().endswith('.xlsx'):
                 final_df.to_excel(save_path, index=False)
             else:
                 final_df.to_csv(save_path, index=False)
 
+            self.progress_bar.set(1.0)
             self.log("✅ Merge successful!")
             messagebox.showinfo("Success", f"Files merged successfully!\n\nLocation: {save_path}")
+            
+            # Reset progress after a delay
+            self.after(2000, lambda: self.progress_bar.set(0))
 
         except Exception as e:
+            self.progress_bar.set(0)
             self.log(f"❌ Error: {str(e)}")
             messagebox.showerror("Merge Failed", f"An error occurred during merging:\n{str(e)}")
 
